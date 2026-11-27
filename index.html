@@ -6,14 +6,24 @@
 <title>Voice Govt Navigator</title>
 <style>
   body { font-family: Arial, sans-serif; margin: 0; background: #f6f7f9; color: #111; }
-  .wrap { max-width: 700px; margin: 0 auto; padding: 20px; }
-  h1 { font-size: 26px; }
-  .card { background: #fff; border-radius: 20px; padding: 28px 20px; text-align: center; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 26px; margin: 8px 0 4px; }
+  .card { background: #fff; border-radius: 20px; padding: 24px 20px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,.08); }
   #micBtn { width: 110px; height: 110px; border-radius: 50%; border: 0; background: #14532d; color: #fff; font-size: 44px; cursor: pointer; }
   #micBtn.listening { background: #b91c1c; }
   #status { font-size: 18px; margin: 14px 0 6px; font-weight: bold; }
-  #transcript { color: #444; min-height: 24px; font-size: 17px; }
+  #transcript { color: #444; min-height: 24px; }
   .examples button { border: 1px solid #14532d; background: #eef7f0; color: #14532d; border-radius: 999px; padding: 9px 13px; font-size: 15px; cursor: pointer; margin: 4px; }
+  .log { background: #fff; border-radius: 16px; padding: 16px; margin-top: 18px; text-align: left; }
+  .log div { padding: 8px 0; border-bottom: 1px solid #eee; }
+  input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 12px; font-size: 16px; margin: 8px 0; }
+  .btn { background: #1d4ed8; color: #fff; border: 0; border-radius: 12px; padding: 13px 18px; font-size: 16px; cursor: pointer; width: 100%; }
+  .restart { background: #fff; color: #111; border: 1px solid #999; border-radius: 12px; padding: 10px 14px; font-size: 15px; cursor: pointer; margin-top: 10px; }
+  .result { background: #fff; border-radius: 16px; padding: 18px; margin-top: 14px; text-align: left; }
+  .result h3 { margin: 0 0 6px; font-size: 20px; }
+  .badge { display: inline-block; background: #fef3c7; border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+  .result .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .result .actions button, .result .actions a { border: 1px solid #14532d; background: #fff; color: #14532d; border-radius: 10px; padding: 10px 12px; font-size: 15px; text-decoration: none; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -25,38 +35,97 @@
     <div id="status">Tap the mic and speak in Hindi</div>
     <div id="transcript"></div>
     <div class="examples">
-      <button onclick="testText('Mujhe scholarship chahiye')">🎓 Mujhe scholarship chahiye</button>
-      <button onclick="testText('Mujhe pension chahiye')">👵 Mujhe pension chahiye</button>
+      <button onclick="useExample('Mujhe scholarship chahiye')">🎓 Mujhe scholarship chahiye</button>
+      <button onclick="useExample('Mujhe pension chahiye')">👵 Mujhe pension chahiye</button>
+      <button onclick="useExample('Kisan ke liye kya scheme hai')">🌾 Kisan scheme</button>
     </div>
+    <input id="textInput" placeholder="Type here, e.g. pension, age 65, Uttar Pradesh">
+    <button class="btn" onclick="handleText()">Check by text →</button>
+    <button class="restart" onclick="restartFlow()">↺ Restart — dobara shuru karo</button>
   </div>
-  <p style="color:#666;font-size:13px;">Phase 1 test only. No schemes yet. This file uses the browser Web Speech API — no paid API, no secret keys.</p>
+  <div class="log" id="log"><div><b>App:</b> Namaste! Aapko kis cheez ke liye scheme chahiye — scholarship, pension, ya kisan support?</div></div>
+  <div id="results"></div>
+  <p style="color:#666;font-size:13px;">Demo data for the hackathon prototype. Always check the last date on the official portal before applying. Eligibility means "you can apply", not "you will get the money". No paid API, no secret keys.</p>
 </div>
 <script>
-function startListening() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { alert('Speech Recognition is not supported in this browser. Use Chrome on desktop.'); return; }
-  const r = new SR();
-  r.lang = 'hi-IN';
+const SCHEMES = [
+ {name:"Post-Matric Scholarship (Delhi)", cat:"scholarship", benefit:"Tuition + maintenance support for Class 11 to UG students", minAge:15, maxAge:25, states:["Delhi","Any"], edu:["12th","UG"], income:"Below ₹2.5 lakh/year", lastDate:"31 Dec 2026", docs:["Aadhaar","Income certificate","Marksheet"], link:"https://scholarships.gov.in/"},
+ {name:"National Merit Scholarship", cat:"scholarship", benefit:"₹12,000 per year for top Class 12 students", minAge:16, maxAge:22, states:["Any"], edu:["12th","UG"], income:"Below ₹4.5 lakh/year", lastDate:"31 Dec 2026", docs:["Aadhaar","Class 12 marksheet"], link:"https://scholarships.gov.in/"},
+ {name:"PM Scholarship for Wards", cat:"scholarship", benefit:"₹2,500 per month for professional courses", minAge:17, maxAge:25, states:["Any"], edu:["12th","UG"], income:"Below ₹6 lakh/year", lastDate:"31 Dec 2026", docs:["Aadhaar","Admission proof"], link:"https://scholarships.gov.in/"},
+ {name:"National Apprenticeship Promotion Scheme", cat:"scholarship", benefit:"Stipend support for apprentices, ₹1,500/month share", minAge:14, maxAge:35, states:["Any"], edu:["12th","UG","ITI"], income:"No income bar", lastDate:"Open all year", docs:["Aadhaar","Education certificate"], link:"https://www.apprenticeshipindia.gov.in/"},
+ {name:"Indira Gandhi National Old Age Pension", cat:"pension", benefit:"₹200–₹500 per month, plus state top-up", minAge:60, maxAge:120, states:["Any"], edu:["Any"], income:"BPL / Below ₹1 lakh/year", lastDate:"Open all year", docs:["Aadhaar","Age proof","Bank passbook"], link:"https://nsap.nic.in/"},
+ {name:"Delhi Old Age Pension", cat:"pension", benefit:"₹2,500 per month for Delhi residents aged 60+", minAge:60, maxAge:120, states:["Delhi"], edu:["Any"], income:"Below ₹1 lakh/year", lastDate:"Open all year", docs:["Aadhaar","Delhi residence proof","Bank passbook"], link:"https://edistrict.delhigovt.nic.in/"},
+ {name:"UP Old Age Pension", cat:"pension", benefit:"₹1,000 per month for UP residents aged 60+", minAge:60, maxAge:120, states:["Uttar Pradesh","UP"], edu:["Any"], income:"Below ₹46,080/year (rural)", lastDate:"Open all year", docs:["Aadhaar","Age proof","Bank passbook"], link:"https://sspy-up.gov.in/"},
+ {name:"PM Kisan Samman Nidhi", cat:"farmer", benefit:"₹6,000 per year, in 3 instalments", minAge:18, maxAge:120, states:["Any"], edu:["Any"], income:"Farmer with cultivable land", lastDate:"Open all year", docs:["Aadhaar","Land records","Bank account"], link:"https://pmkisan.gov.in/"},
+ {name:"PM Fasal Bima Yojana", cat:"farmer", benefit:"Crop insurance against loss from drought, flood, and pests", minAge:18, maxAge:120, states:["Any"], edu:["Any"], income:"Farmer", lastDate:"31 Jul 2027 (Kharif)", docs:["Aadhaar","Land records","Sowing certificate"], link:"https://pmfby.gov.in/"},
+ {name:"Kisan Credit Card", cat:"farmer", benefit:"Low-interest crop loan, up to ₹3 lakh", minAge:18, maxAge:75, states:["Any"], edu:["Any"], income:"Farmer", lastDate:"Open all year", docs:["Aadhaar","Land records"], link:"https://www.myscheme.gov.in/"},
+ {name:"Delhi Ladli Scholarship", cat:"scholarship", benefit:"Financial support for girl students in Delhi", minAge:5, maxAge:20, states:["Delhi"], edu:["12th","UG"], income:"Below ₹1 lakh/year", lastDate:"15 Jan 2027", docs:["Aadhaar","Birth certificate","School ID"], link:"https://scholarships.gov.in/"},
+ {name:"Bihar Mukhyamantri Kanya Utthan Yojana", cat:"scholarship", benefit:"₹10,000–₹25,000 for girl students on passing Class 12 / graduation", minAge:15, maxAge:25, states:["Bihar"], edu:["12th","UG"], income:"No income bar", lastDate:"31 Mar 2027", docs:["Aadhaar","Marksheet","Bank account"], link:"https://www.myscheme.gov.in/"}
+];
+let step = 0;
+let answers = {need:'', age:null, state:'', edu:''};
+const qs = ["Namaste! Aapko kis cheez ke liye scheme chahiye — scholarship, pension, ya kisan support?", "Aapki age kya hai?", "Aap kis state mein rehte ho?", "Aapne kya padhai ki hai — 12th, UG, ya kuch aur?"];
+function say(t){ try{ const u=new SpeechSynthesisUtterance(t); u.lang='hi-IN'; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
+function log(q,a){ const d=document.createElement('div'); d.innerHTML='<b>App:</b> '+q+(a?'<br><b>You:</b> '+a:''); document.getElementById('log').appendChild(d); }
+function ask(){ const q=qs[step]; document.getElementById('status').textContent=q; say(q); }
+function restartFlow(){
+  step=0; answers={need:'', age:null, state:'', edu:''};
+  document.getElementById('results').innerHTML='';
+  document.getElementById('transcript').textContent='';
+  document.getElementById('log').innerHTML='<div><b>App:</b> '+qs[0]+'</div>';
+  ask();
+}
+function detectNeed(t){ const s=t.toLowerCase(); if(s.includes('pension')||s.includes('पेंशन')||s.includes('पेन्शन')||s.includes('बुढ़ापा')||s.includes('वृद्ध')) return 'pension'; if(s.includes('kisan')||s.includes('किसान')||s.includes('farmer')||s.includes('fasal')||s.includes('फसल')||s.includes('खेती')) return 'farmer'; return 'scholarship'; }
+function handleSpeech(text){
+  if(step>=4) return; // result aa chuka hai, dobara mic dabane se flow nahi bigdega
+  document.getElementById('transcript').textContent='You said: '+text;
+  if(step===0){ answers.need=detectNeed(text); log(qs[0], text); step=1; ask(); }
+  else if(step===1){ const m=text.match(/\d+/); answers.age=m?parseInt(m[0]):null; log(qs[1], text); step=2; ask(); }
+  else if(step===2){ answers.state=text; log(qs[2], text); step=3; ask(); }
+  else { answers.edu=text; log(qs[3], text); step=4; showResults(); }
+}
+function showResults(){
+  const matches = SCHEMES.filter(s=>{
+    if(s.cat!==answers.need) return false;
+    if(answers.age && (answers.age < s.minAge || answers.age > s.maxAge)) return false;
+    return true;
+  }).slice(0,3);
+  const box=document.getElementById('results'); box.innerHTML='';
+  if(!matches.length){
+    box.innerHTML='<div class="result"><h3>No matching scheme found</h3><p>Need: '+answers.need+', Age: '+answers.age+'. Restart dabao aur dobara try karo.</p></div>';
+    say('Koi matching scheme nahi mili. Restart dabakar dobara try karo.'); return;
+  }
+  matches.forEach(s=>{
+    const c=document.createElement('div'); c.className='result';
+    c.innerHTML='<h3>'+s.name+'</h3><span class="badge">'+s.cat+' • Last date: <b>'+s.lastDate+'</b></span><p><b>Benefit:</b> '+s.benefit+'</p><p><b>Income:</b> '+s.income+'</p><p><b>Documents:</b> '+s.docs.join(', ')+'</p><div class="actions"><button onclick="readCard(this)">🔊 Read aloud</button><a href="'+s.link+'" target="_blank">Apply — official link →</a></div>';
+    box.appendChild(c);
+  });
+  const msg='Aapke liye '+matches.length+' scheme mili. Pehli scheme hai '+matches[0].name+', last date '+matches[0].lastDate+'.';
+  document.getElementById('status').textContent=msg; say(msg);
+}
+function readCard(btn){ say(btn.closest('.result').innerText); }
+function startListening(){
+  if(step>=4){ restartFlow(); }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ alert('Use Chrome on desktop.'); return; }
+  const r=new SR(); r.lang='hi-IN';
   document.getElementById('micBtn').classList.add('listening');
-  document.getElementById('status').textContent = 'Sun raha hoon… boliye';
-  r.onresult = function(e) {
-    const text = e.results[0][0].transcript;
-    document.getElementById('micBtn').classList.remove('listening');
-    document.getElementById('transcript').textContent = 'You said: ' + text;
-    document.getElementById('status').textContent = 'Heard you. Phase 1 mic test passed.';
-  };
-  r.onerror = function() {
-    document.getElementById('micBtn').classList.remove('listening');
-    document.getElementById('status').textContent = 'Mic not working — check mic permission, then try again.';
-  };
-  r.onend = function() {
-    document.getElementById('micBtn').classList.remove('listening');
-  };
+  document.getElementById('status').textContent='Sun raha hoon… boliye';
+  r.onresult=e=>{ document.getElementById('micBtn').classList.remove('listening'); handleSpeech(e.results[0][0].transcript); };
+  r.onerror=()=>{ document.getElementById('micBtn').classList.remove('listening'); document.getElementById('status').textContent='Mic not working — please type below.'; };
+  r.onend=()=>document.getElementById('micBtn').classList.remove('listening');
   r.start();
 }
-function testText(t) {
-  document.getElementById('transcript').textContent = 'You said: ' + t;
-  document.getElementById('status').textContent = 'Heard you. Phase 1 mic test passed.';
+function useExample(t){ document.getElementById('textInput').value=t; handleText(); }
+function handleText(){
+  const v=document.getElementById('textInput').value.trim(); if(!v) return;
+  answers.need=detectNeed(v);
+  const m=v.match(/\d+/); answers.age=m?parseInt(m[1]):19;
+  answers.state=/Uttar|UP/i.test(v)?'Uttar Pradesh':/Bihar/i.test(v)?'Bihar':'Delhi';
+  answers.edu=/UG|graduat/i.test(v)?'UG':'12th';
+  step=4;
+  log('Need: '+answers.need+', Age: '+answers.age+', State: '+answers.state+', Education: '+answers.edu, v);
+  showResults();
 }
 </script>
 </body>
