@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voice Govt Navigator</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #f6f7f9; color: #111; }
+  .wrap { max-width: 700px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 26px; }
+  .card { background: #fff; border-radius: 20px; padding: 28px 20px; text-align: center; }
+  #micBtn { width: 110px; height: 110px; border-radius: 50%; border: 0; background: #14532d; color: #fff; font-size: 44px; cursor: pointer; }
+  #micBtn.listening { background: #b91c1c; }
+  #status { font-size: 18px; margin: 14px 0 6px; font-weight: bold; }
+  #transcript { color: #444; min-height: 24px; font-size: 17px; }
+  .examples button { border: 1px solid #14532d; background: #eef7f0; color: #14532d; border-radius: 999px; padding: 9px 13px; font-size: 15px; cursor: pointer; margin: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Voice Govt Navigator</h1>
+  <p>Sarkari schemes, by voice, in your own language.</p>
+  <div class="card">
+    <button id="micBtn" onclick="startListening()">🎙️</button>
+    <div id="status">Tap the mic and speak in Hindi</div>
+    <div id="transcript"></div>
+    <div class="examples">
+      <button onclick="testText('Mujhe scholarship chahiye')">🎓 Mujhe scholarship chahiye</button>
+      <button onclick="testText('Mujhe pension chahiye')">👵 Mujhe pension chahiye</button>
+    </div>
+  </div>
+  <p style="color:#666;font-size:13px;">Phase 1 test only. No schemes yet. This file uses the browser Web Speech API — no paid API, no secret keys.</p>
+</div>
+<script>
+function startListening() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('Speech Recognition is not supported in this browser. Use Chrome on desktop.'); return; }
+  const r = new SR();
+  r.lang = 'hi-IN';
+  document.getElementById('micBtn').classList.add('listening');
+  document.getElementById('status').textContent = 'Sun raha hoon… boliye';
+  r.onresult = function(e) {
+    const text = e.results[0][0].transcript;
+    document.getElementById('micBtn').classList.remove('listening');
+    document.getElementById('transcript').textContent = 'You said: ' + text;
+    document.getElementById('status').textContent = 'Heard you. Phase 1 mic test passed.';
+  };
+  r.onerror = function() {
+    document.getElementById('micBtn').classList.remove('listening');
+    document.getElementById('status').textContent = 'Mic not working — check mic permission, then try again.';
+  };
+  r.onend = function() {
+    document.getElementById('micBtn').classList.remove('listening');
+  };
+  r.start();
+}
+function testText(t) {
+  document.getElementById('transcript').textContent = 'You said: ' + t;
+  document.getElementById('status').textContent = 'Heard you. Phase 1 mic test passed.';
+}
+</script>
+</body>
+</html>
